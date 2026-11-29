@@ -54,25 +54,36 @@
             z-index: 1;
         }
 
+        /* Portrait-first layout: thông tin ở trên, cụm nút lớn ở dưới. */
         .control-panel {
             width: 100%;
             height: 100%;
-            max-width: 950px;
+            max-width: 520px;
             display: flex;
-            flex-direction: row;
-            align-items: center;
-            justify-content: space-evenly;
-            gap: clamp(10px, 3vw, 30px);
+            flex-direction: column;
+            align-items: stretch;
+            justify-content: flex-start;
+            gap: clamp(10px, 2vh, 18px);
+            padding: 4px 0;
         }
 
         .info-panel {
-            flex: 0 0 30%;
-            display: flex;
-            flex-direction: column;
+            flex: 0 0 auto;
+            width: 100%;
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
             align-items: center;
-            justify-content: center;
-            gap: clamp(8px, 2vh, 18px);
+            justify-content: stretch;
+            gap: clamp(8px, 1.5vh, 12px);
             min-width: 0;
+        }
+
+        .info-panel h3 {
+            text-align: left;
+        }
+
+        .info-panel .ws-badge {
+            justify-self: end;
         }
 
         h3 {
@@ -99,10 +110,11 @@
         }
 
         .telemetry-container {
+            grid-column: 1 / -1;
             width: 100%;
-            display: flex;
-            flex-direction: column;
-            gap: clamp(8px, 1.5vh, 14px);
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: clamp(8px, 2vw, 12px);
             pointer-events: none;
         }
 
@@ -133,19 +145,21 @@
         }
 
         .control-area {
-            flex: 1;
-            height: 100%;
+            flex: 1 1 auto;
+            width: 100%;
+            min-height: 0;
             display: flex;
             align-items: center;
             justify-content: center;
-            min-width: 0;
         }
 
         .grid-container {
+            width: min(100%, 410px);
+            aspect-ratio: 1 / 1;
             display: grid;
-            grid-template-columns: repeat(3, clamp(54px, 13vh, 82px));
-            grid-template-rows: repeat(3, clamp(54px, 13vh, 82px));
-            gap: clamp(6px, 1.5vh, 12px);
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            grid-template-rows: repeat(3, minmax(0, 1fr));
+            gap: clamp(9px, 2.5vw, 16px);
             justify-content: center;
             align-content: center;
         }
@@ -159,8 +173,10 @@
             color: white;
             background: rgba(255, 255, 255, 0.25);
             border: 1px solid rgba(255, 255, 255, 0.4);
-            border-radius: 14px;
+            border-radius: 18px;
             cursor: pointer;
+            min-width: 0;
+            min-height: 0;
             backdrop-filter: blur(4px);
             -webkit-backdrop-filter: blur(4px);
             transition: transform 0.08s ease, background 0.08s ease;
@@ -173,8 +189,8 @@
         }
 
         .btn svg {
-            width: 42%;
-            height: 42%;
+            width: 48%;
+            height: 48%;
             fill: white;
             pointer-events: none;
         }
@@ -198,8 +214,9 @@
 
         /* Wi-Fi settings button */
         .settings-button {
+            grid-column: 1 / -1;
             width: 100%;
-            max-width: 180px;
+            max-width: none;
             padding: 9px 12px;
             border: 1px solid rgba(255, 255, 255, 0.4);
             border-radius: 10px;
@@ -319,40 +336,50 @@
             opacity: 0.5;
         }
 
-        @media screen and (orientation: portrait) {
+        @media screen and (max-height: 650px) {
             .app-shell {
-                width: 100dvh;
-                height: 100vw;
-                top: 0;
-                left: 0;
-                right: auto;
-                bottom: auto;
-                transform-origin: top left;
-                transform: translateX(100vw) rotate(90deg);
-            }
-
-            .grid-container {
-                grid-template-columns: repeat(3, clamp(48px, 13vw, 76px));
-                grid-template-rows: repeat(3, clamp(48px, 13vw, 76px));
-                gap: clamp(5px, 1.5vw, 10px);
-            }
-
-            .info-panel {
-                flex-basis: 30%;
-            }
-        }
-
-        @media screen and (max-height: 380px) and (orientation: landscape) {
-            .grid-container {
-                grid-template-columns: repeat(3, min(18vh, 62px));
-                grid-template-rows: repeat(3, min(18vh, 62px));
-                gap: 5px;
+                padding-top: max(5px, env(safe-area-inset-top));
+                padding-bottom: max(5px, env(safe-area-inset-bottom));
             }
 
             .control-panel {
-                gap: 10px;
+                gap: 7px;
+            }
+
+            .telemetry-box {
+                padding: 6px;
+            }
+
+            .telemetry-value {
+                font-size: clamp(18px, 3.5vh, 27px);
+            }
+
+            .settings-button {
+                padding: 7px 10px;
+            }
+
+            .grid-container {
+                width: min(100%, calc(100dvh - 205px), 390px);
+                gap: 8px;
             }
         }
+
+        @media screen and (max-width: 360px) {
+            .app-shell {
+                padding-left: max(7px, env(safe-area-inset-left));
+                padding-right: max(7px, env(safe-area-inset-right));
+            }
+
+            .grid-container {
+                width: min(100%, 350px);
+                gap: 8px;
+            }
+
+            .telemetry-box {
+                font-size: 10px;
+            }
+        }
+
     </style>
 </head>
 
@@ -361,7 +388,7 @@
         <div class="control-panel">
 
             <div class="info-panel">
-                <h3>ĐIỀU KHIỂN XE</h3>
+                <h3>ĐIỀU KHIỂN XE VƯỢN</h3>
 
                 <div id="ws-status" class="ws-badge">
                     ĐANG KẾT NỐI...
@@ -465,11 +492,6 @@
                 <option value="40">Kênh 40 (5200 MHz)</option>
                 <option value="44">Kênh 44 (5220 MHz)</option>
                 <option value="48">Kênh 48 (5240 MHz)</option>
-                <option value="149">Kênh 149 (5745 MHz)</option>
-                <option value="153">Kênh 153 (5765 MHz)</option>
-                <option value="157">Kênh 157 (5785 MHz)</option>
-                <option value="161">Kênh 161 (5805 MHz)</option>
-                <option value="165">Kênh 165 (5825 MHz)</option>
             </select>
 
             <div id="channel-current" class="channel-current">
@@ -517,27 +539,6 @@
 
             if (e.cancelable) e.preventDefault();
         }, { passive: false });
-
-        // Request landscape orientation when supported.
-        let orientationLockRequested = false;
-
-        function requestLandscape() {
-            if (orientationLockRequested) return;
-            orientationLockRequested = true;
-
-            if (screen.orientation && screen.orientation.lock) {
-                screen.orientation.lock('landscape').catch(() => {});
-            }
-        }
-
-        document.addEventListener('touchstart', requestLandscape, {
-            once: true,
-            passive: true
-        });
-
-        document.addEventListener('click', requestLandscape, {
-            once: true
-        });
 
         function setStatus(connected) {
             wsReady = connected;
@@ -730,9 +731,8 @@
         const channelMessage = document.getElementById('channel-message');
         const channelSave = document.getElementById('channel-save');
 
-        const validChannels = [
-            36, 40, 44, 48, 149, 153, 157, 161, 165
-        ];
+        // Giao diện chỉ cho phép bốn kênh 5 GHz đã chọn.
+        const validChannels = [36, 40, 44, 48];
 
         function openSettings() {
             settingsOverlay.classList.add('show');
@@ -764,13 +764,17 @@
                 const data = await response.json();
                 const channel = Number(data.channel);
 
-                if (!validChannels.includes(channel)) {
-                    throw new Error('Kênh trả về không hợp lệ');
+                if (validChannels.includes(channel)) {
+                    channelSelect.value = String(channel);
+                    channelCurrent.innerText =
+                        'Kênh đang sử dụng/lưu: ' + channel;
+                } else {
+                    // Có thể còn cấu hình cũ (149/153/157/161/165) trong NVS.
+                    // Không tự đổi kênh; người dùng chọn 36/40/44/48 rồi bấm Lưu.
+                    channelSelect.value = '36';
+                    channelCurrent.innerText =
+                        'Kênh hiện tại: ' + channel + ' (ngoài danh sách mới). Chọn kênh 36/40/44/48 để đổi.';
                 }
-
-                channelSelect.value = String(channel);
-                channelCurrent.innerText =
-                    'Kênh đang lưu: ' + channel;
 
             } catch (err) {
                 channelCurrent.innerText =
@@ -822,7 +826,7 @@
                     'Kênh đã lưu: ' + channel;
 
                 channelMessage.innerText =
-                    'Đã lưu thành công. Hãy khởi động lại Gateway để áp dụng kênh mới.';
+                    'Đã lưu yêu cầu đổi kênh ' + channel + '. Wi-Fi có thể ngắt trong chốc lát; hãy kết nối lại nếu cần.';
 
             } catch (err) {
                 channelMessage.innerText =

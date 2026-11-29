@@ -16,11 +16,6 @@ bool wifi_channel_is_valid(uint8_t channel)
         case 40:
         case 44:
         case 48:
-        case 149:
-        case 153:
-        case 157:
-        case 161:
-        case 165:
             return true;
 
         default:

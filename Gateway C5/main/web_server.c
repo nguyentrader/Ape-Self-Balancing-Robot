@@ -1,3 +1,4 @@
+
 #include "web_server.h"
 
 #include <stdio.h>
@@ -9,8 +10,10 @@
 #include "esp_log.h"
 #include "esp_http_server.h"
 #include "esp_littlefs.h"
+#include "esp_wifi.h"
 
 #include "wifi_channel.h"
+#include "wifi_ap.h"
 
 // HTTP server configuration.
 #define HTTP_SERVER_PORT       80
@@ -37,6 +40,13 @@ extern const uint8_t web_page_html_start[]
 
 extern const uint8_t web_page_html_end[]
     asm("_binary_web_page_html_end");
+
+// Function prototype.
+static esp_err_t send_wifi_channel_error(
+    httpd_req_t *req,
+    const char *status,
+    const char *message
+);
 
 // Initialize the LittleFS partition.
 static esp_err_t littlefs_init(void)
@@ -201,10 +211,30 @@ static esp_err_t background_handler(httpd_req_t *req)
     return httpd_resp_send_chunk(req, NULL, 0);
 }
 
-// Return the currently saved Wi-Fi channel.
+// Return the currently active Wi-Fi channel.
 static esp_err_t wifi_channel_get_handler(httpd_req_t *req)
 {
-    uint8_t channel = wifi_channel_config_get();
+    uint8_t channel;
+    wifi_second_chan_t secondary_channel;
+
+    esp_err_t ret = esp_wifi_get_channel(
+        &channel,
+        &secondary_channel
+    );
+
+    if (ret != ESP_OK) {
+        ESP_LOGE(
+            TAG,
+            "Cannot get active Wi-Fi channel: %s",
+            esp_err_to_name(ret)
+        );
+
+        return send_wifi_channel_error(
+            req,
+            "500 Internal Server Error",
+            "Cannot read active Wi-Fi channel"
+        );
+    }
 
     char response[32];
 
@@ -225,26 +255,47 @@ static esp_err_t wifi_channel_get_handler(httpd_req_t *req)
 
     ESP_LOGI(
         TAG,
-        "Wi-Fi channel requested: %u",
+        "Active Wi-Fi channel: %u",
         (unsigned int)channel
     );
 
     return httpd_resp_sendstr(req, response);
 }
 
-// Receive and save a new Wi-Fi channel.
+// Send a JSON error response.
+static esp_err_t send_wifi_channel_error(
+    httpd_req_t *req,
+    const char *status,
+    const char *message
+)
+{
+    char response[160];
+
+    snprintf(
+        response,
+        sizeof(response),
+        "{\"success\":false,\"error\":\"%s\"}",
+        message
+    );
+
+    httpd_resp_set_status(req, status);
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+
+    return httpd_resp_sendstr(req, response);
+}
+
+// Receive a new Wi-Fi channel and apply it immediately.
 static esp_err_t wifi_channel_post_handler(httpd_req_t *req)
 {
     if (req->content_len == 0 ||
         req->content_len >= WIFI_CHANNEL_BODY_SIZE) {
 
-        httpd_resp_send_err(
+        return send_wifi_channel_error(
             req,
-            HTTPD_400_BAD_REQUEST,
+            "400 Bad Request",
             "Invalid request body size"
         );
-
-        return ESP_OK;
     }
 
     char body[WIFI_CHANNEL_BODY_SIZE] = {0};
@@ -258,15 +309,11 @@ static esp_err_t wifi_channel_post_handler(httpd_req_t *req)
     if (received <= 0 ||
         received != req->content_len) {
 
-        ESP_LOGW(TAG, "Cannot receive Wi-Fi channel request");
-
-        httpd_resp_send_err(
+        return send_wifi_channel_error(
             req,
-            HTTPD_400_BAD_REQUEST,
+            "400 Bad Request",
             "Cannot receive request body"
         );
-
-        return ESP_OK;
     }
 
     body[received] = '\0';
@@ -282,13 +329,11 @@ static esp_err_t wifi_channel_post_handler(httpd_req_t *req)
             &extra
         ) != 1) {
 
-        httpd_resp_send_err(
+        return send_wifi_channel_error(
             req,
-            HTTPD_400_BAD_REQUEST,
+            "400 Bad Request",
             "Invalid JSON format"
         );
-
-        return ESP_OK;
     }
 
     if (channel > UINT8_MAX ||
@@ -300,46 +345,58 @@ static esp_err_t wifi_channel_post_handler(httpd_req_t *req)
             channel
         );
 
-        httpd_resp_send_err(
+        return send_wifi_channel_error(
             req,
-            HTTPD_400_BAD_REQUEST,
+            "400 Bad Request",
             "Unsupported Wi-Fi channel"
         );
-
-        return ESP_OK;
     }
 
-    esp_err_t ret = wifi_channel_config_set((uint8_t)channel);
+    uint8_t previous_channel = wifi_channel_config_get();
+
+    // Apply the new channel immediately.
+    esp_err_t ret = wifi_ap_set_channel((uint8_t)channel);
 
     if (ret != ESP_OK) {
         ESP_LOGE(
             TAG,
-            "Cannot save Wi-Fi channel: %s",
+            "Cannot apply Wi-Fi channel %u: %s",
+            channel,
             esp_err_to_name(ret)
         );
 
-        httpd_resp_send_err(
-            req,
-            HTTPD_500_INTERNAL_SERVER_ERROR,
-            "Cannot save Wi-Fi channel"
-        );
+        if (ret == ESP_ERR_INVALID_STATE) {
+            return send_wifi_channel_error(
+                req,
+                "409 Conflict",
+                "Current Wi-Fi band does not support this channel change"
+            );
+        }
 
-        return ESP_OK;
+        return send_wifi_channel_error(
+            req,
+            "500 Internal Server Error",
+            "Cannot apply Wi-Fi channel"
+        );
     }
+
+    bool changed = (previous_channel != (uint8_t)channel);
 
     ESP_LOGI(
         TAG,
-        "Wi-Fi channel saved: %u",
-        channel
+        "Wi-Fi channel applied: %u, changed=%d",
+        channel,
+        changed
     );
 
-    char response[96];
+    char response[128];
 
     snprintf(
         response,
         sizeof(response),
-        "{\"success\":true,\"channel\":%u,\"reboot_required\":true}",
-        channel
+        "{\"success\":true,\"channel\":%u,\"changed\":%s}",
+        channel,
+        changed ? "true" : "false"
     );
 
     httpd_resp_set_type(req, "application/json");
